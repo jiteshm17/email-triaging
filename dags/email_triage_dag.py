@@ -12,11 +12,11 @@ To use a different schedule, change the `schedule` parameter (cron format):
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from pathlib import Path
+from datetime import timedelta
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
+import pendulum
 
 # ---------------------------------------------------------------------------
 # Edit these two paths to match your setup inside WSL2.
@@ -41,9 +41,9 @@ default_args = {
 
 with DAG(
     dag_id="email_triage",
-    description="Classify unread Primary-inbox emails with Ollama and apply Gmail labels.",
-    schedule="0 20 * * *",          # 8 PM every day (local time of the Airflow server)
-    start_date=datetime(2026, 3, 20),
+    description="Triage untagged Primary-inbox emails with Ollama and apply Gmail labels.",
+    schedule="0 20 * * *",          # 8 PM every day (Asia/Kolkata)
+    start_date=pendulum.datetime(2026, 3, 20, tz="Asia/Kolkata"),
     catchup=False,                  # don't backfill missed runs
     default_args=default_args,
     tags=["email", "ollama"],
@@ -53,7 +53,7 @@ with DAG(
         task_id="classify_and_tag",
         bash_command=(
             f'cd "{PROJECT_DIR}" && '
-            f'{PYTHON} run.py'
+            f'{PYTHON} run.py --mark-read'
             # Add flags here if needed, e.g.:
             #   ' --max 300'
             #   ' --dry-run'

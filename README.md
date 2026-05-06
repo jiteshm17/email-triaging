@@ -45,22 +45,37 @@ In Gmail Settings → Labels, create labels whose names **exactly match** the ca
 
 ## Usage
 
-### Daily run — tag all unread emails
+### Daily run — tag untagged Primary inbox mail
 
 ```bash
 python run.py
 ```
 
-Fetches every unread inbox email, classifies with Ollama, applies labels, marks as read.
+Fetches **Primary** messages that still lack any of your triage category labels (read or unread), classifies with Ollama, applies labels. By default only the **last 90 days** are searched (`newer_than:90d`) so untagged mode does not pull your entire archive; use `--since-days 0` for no limit. Pass `--unread-only` for the old behavior (unread Primary only). Pass `--mark-read` to clear UNREAD after labeling (the Airflow DAG uses this).
 
 | Flag | Default | Description |
 |---|---|---|
-| `--max N` | None (all) | Cap the number of unread emails |
+| `--since-days N` | `90` | Only messages newer than N days (`0` = no date limit) |
+| `--max N` | None (all) | Cap how many messages Gmail returns for this run |
+| `--unread-only` | off | Only unread messages (legacy Primary, or all tabs with `--all-tabs`) |
 | `--dry-run` | off | Classify only, skip Gmail updates |
+| `--mark-read` | off | After labeling, mark each message as read |
+| `--all-tabs` | off | Untagged (or unread with `--unread-only`) across the whole inbox, not only Primary |
+| `--cache` | off | Reuse today’s CSV instead of re-fetching |
 | `--model MODEL` | `qwen2.5:14b` | Ollama model to use |
 
-- `fetch_recent_emails.py` – Entry point: fetch → classify → save → optionally apply labels.
-- `gmail_utils.py` – Gmail API auth, listing/fetching messages, parsing payloads.
-- `classifier.py` – Ollama client and `classify_email()` using structured output.
-- `prompts.py` – System prompt and Pydantic schema (categories and `reason_short`).
-   ```
+### Airflow on WSL2 — do I need to restart after every code change?
+
+**Usually no.**
+
+- Changes to **`run.py`**, **`utils/`**, etc.: each task runs a **new** `python … run.py` process, so the next DAG run always uses the **latest files on disk**. Keep scheduler + webserver running; no restart.
+- Changes to **`dags/*.py`**: the scheduler **re-parses** DAG files periodically (often about every 30 seconds). Wait one cycle or trigger a new run. Still no need to kill both processes unless something is stuck.
+- **Restart** when: the scheduler/webserver crashed, you changed **`airflow.cfg`**, or the UI shows the scheduler heartbeat warning and logs confirm it died.
+
+Optional helper (from WSL, project root):
+
+```bash
+chmod +x scripts/airflow_wsl.sh
+./scripts/airflow_wsl.sh restart   # stop stale PIDs, start scheduler + webserver in background
+./scripts/airflow_wsl.sh stop
+```
